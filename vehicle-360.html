@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capture Vehicle 360</title>
+<link rel="stylesheet" href="base.css">
+<style>
+html,body{overflow:hidden;height:100%;background:#06182c}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;background:radial-gradient(90% 80% at 50% 45%,#0d2b52 0%,#07203f 45%,#041021 100%)}
+#c.drag{cursor:grabbing}
+#ui{position:absolute;inset:0;pointer-events:none;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+#title{position:absolute;left:clamp(14px,2.6vw,44px);top:clamp(12px,3vh,34px);max-width:min(460px,60%)}
+#eyebrow{font-size:clamp(9px,1.3vh,12px);letter-spacing:.24em;font-weight:700;color:#27f0c0}
+h1{font-size:clamp(22px,5.2vh,44px);line-height:1.05;letter-spacing:-.03em;margin-top:6px;color:#fff}
+#sub{margin-top:8px;font-size:clamp(11px,1.9vh,15px);line-height:1.45;color:#b8cde4;max-width:30em}
+#note{position:absolute;left:clamp(14px,2.6vw,44px);bottom:clamp(10px,2.4vh,22px);font-size:clamp(9px,1.3vh,11.5px);letter-spacing:.08em;color:rgba(190,212,240,.55)}
+#panel{position:absolute;right:clamp(10px,1.8vw,30px);top:50%;transform:translateY(-50%);width:min(330px,42vw);max-height:calc(100% - 28px);overflow:auto;pointer-events:auto;padding:8px;border-radius:16px;background:rgba(6,24,52,.66);border:1px solid rgba(140,190,255,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.item{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:#dbe8f7;transition:background .2s,border-color .2s}
+.item:hover{background:rgba(255,255,255,.06)}
+.item.on{background:rgba(255,255,255,.09);border-color:var(--c)}
+.item .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12px/1 "Inter",system-ui;color:#04122a;background:var(--c);box-shadow:0 0 14px var(--c)}
+.item b{display:block;font-size:14.5px;font-weight:600;letter-spacing:-.005em;color:#fff;line-height:1.25}
+.item p{display:none;margin-top:5px;font-size:12.5px;line-height:1.5;color:#b8cde4}
+.item.on p{display:block}
+#bar{position:absolute;right:clamp(10px,1.8vw,30px);bottom:clamp(10px,2.4vh,22px);display:flex;gap:8px;pointer-events:auto}
+.hs{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:8px;transform:translate(-100px,-100px);will-change:transform;border:0;background:none;padding:0;cursor:pointer}
+.hs .dot{position:relative;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;display:grid;place-items:center;font:700 11.5px/1 "Inter",system-ui;color:#04122a;background:var(--c);box-shadow:0 0 0 3px rgba(4,18,42,.85),0 0 18px var(--c)}
+.hs .dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.8);opacity:1}100%{transform:scale(2.1);opacity:0}}
+.hs .nm{margin-top:-13px;padding:5px 11px;border-radius:99px;background:rgba(3,16,40,.92);border:1.5px solid var(--c);color:#fff;font:600 12.5px/1 "Inter",system-ui;white-space:nowrap;opacity:0;transform:translateX(-6px);transition:.2s;pointer-events:none}
+.hs:hover .nm,.hs.on .nm{opacity:1;transform:none}
+.hs.dim{opacity:.55}
+@media(max-width:720px){#panel{top:auto;bottom:56px;right:8px;left:8px;transform:none;width:auto;max-height:42%}#title{max-width:94%}#sub{display:none}#note{display:none}.item p{font-size:12px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="ui">
+ <div id="title"><div id="eyebrow">CYCLOMEDIA  ·  CAPTURE SYSTEM</div><h1 id="h1">The capture vehicle</h1><p id="sub">Drag to look around. Select any equipment to see what it does.</p></div>
+ <div id="hotspots"></div>
+ <div id="panel"></div>
+ <div id="note">STYLIZED 3D MODEL · ILLUSTRATIVE</div>
+ <div id="bar"><button class="btn" id="tour">▶ Tour</button><button class="btn" id="xray">X-ray</button><button class="btn" id="reset" title="Reset view">⤢</button></div>
+</div>
+<script>
+// Params: ?text=0 (hide title)  &item=lidar|gps|imu|cameras|tablet|control (open on one)  &tour=1 (start the guided tour)
+const Q=new URLSearchParams(location.search),$=id=>document.getElementById(id);
+if(Q.get('text')==='0'){$('title').style.display='none'}
+const ITEMS=[
+ {id:'lidar',n:'LiDAR scanner',c:'#ff7a2f',d:'Captures a dense 3D point cloud of the street, giving every image measurable depth.',at:[-.12,-.2,2.64],cam:{yaw:-38,pitch:20,dist:3.4,t:[-.1,-.1,2.25]}},
+ {id:'gps',n:'GPS antenna',c:'#f4c430',d:'Receives satellite signals so every image and point is placed in the right spot on the map.',at:[.2,.24,2.42],cam:{yaw:32,pitch:24,dist:3.2,t:[.1,.1,2.2]}},
+ {id:'imu',n:'IMU',c:'#a78bfa',d:'An inertial measurement unit that tracks the vehicle’s motion and orientation between satellite fixes.',at:[0,-.52,1.8],cam:{yaw:-70,pitch:16,dist:3.1,t:[0,-.3,1.8]}},
+ {id:'cameras',n:'5 cameras',c:'#13e0b4',d:'Capture the surrounding street-level imagery that Street Smart and the Data Insights are built from.',at:[.72,0,1.86],cam:{yaw:28,pitch:26,dist:4.4,t:[0,0,1.75]}},
+ {id:'tablet',n:'Operator tablet',c:'#2f8cff',d:'Lets the operator monitor and control the capture from inside the vehicle.',at:[.86,.02,1.1],cam:{yaw:62,pitch:20,dist:3.7,t:[.7,0,1.15],xray:true}},
+ {id:'control',n:'Camera control, time sync, positioning etc.',c:'#ff5d8f',d:'Controls the cameras and keeps images, LiDAR and positioning data perfectly time-synchronised.',at:[-1.55,0,.88],cam:{yaw:205,pitch:18,dist:4.1,t:[-1.3,0,.9],xray:true}}];
+const cv=$('c'),g=cv.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR}
+addEventListener('resize',resize);resize();
+/* ---------------- 3D model ---------------- */
+const F=[];            // faces {p:[[x,y,z]..], g:group, k:kind}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+const lerp=(a,b,t)=>a+(b-a)*t,pw=(pts,x)=>{if(x<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const t=(x-pts[i-1][0])/(pts[i][0]-pts[i-1][0]);return lerp(pts[i-1][1],pts[i][1],t)}return pts[pts.length-1][1]};
+// body: loft of cross-sections along the length
+{const top=[[-2.1,.98],[-1.75,1.12],[-1.1,1.5],[.25,1.5],[.95,1.0],[1.4,.92],[1.95,.78],[2.1,.62]],wd=[[-2.1,.8],[-1.5,.9],[.5,.92],[1.7,.86],[2.1,.72]],bot=[[-2.1,.28],[-1.7,.2],[1.7,.2],[2.1,.3]];
+ const xs=[];for(let i=0;i<=16;i++){const t=i/16;xs.push(-2.1+4.2*(t<.5?2*t*t:1-2*(1-t)*(1-t)*.0)*0+4.2*t)}
+ const ring=x=>{const T=pw(top.slice().sort((a,b)=>a[0]-b[0]),x),w=pw(wd,x),z0=pw(bot,x),zb=Math.min(T,.96),cab=T>zb+.04;
+  const half=[[0,z0],[w*.86,z0],[w,z0+.14],[w,zb],[w*.97,zb+.05],cab?[w*.8,lerp(zb,T,.8)]:[w*.7,T],cab?[w*.62,T]:[w*.4,T],[0,T]];
+  return half.concat(half.slice(0,-1).reverse().map(([y,z])=>[-y,z]))};
+ // order x from rear to front
+ const sx=xs.slice().sort((a,b)=>a-b),R=sx.map(x=>ring(x).map(([y,z])=>[x,y,z]));
+ for(let i=0;i<R.length-1;i++)for(let j=0;j<R[i].length-1;j++){const glass=(j>=3&&j<=5||j>=9&&j<=11)&&sx[i]>-1.8&&sx[i]<.9&&pw(top.slice().sort((a,b)=>a[0]-b[0]),sx[i])>1.05;F.push({p:[R[i][j],R[i][j+1],R[i+1][j+1],R[i+1][j]],g:'body',k:glass?'glass':'panel'})}}
+// wheels
+for(const[wx,wy]of[[1.32,.9],[1.32,-.9],[-1.3,.9],[-1.3,-.9]]){const r=.35,seg=18,s=wy>0?1:-1,o=[],i2=[];for(let k=0;k<seg;k++){const a=k/seg*Math.PI*2;o.push([wx+Math.cos(a)*r,wy,.35+Math.sin(a)*r]);i2.push([wx+Math.cos(a)*r,wy-s*.2,.35+Math.sin(a)*r])}
+ for(let k=0;k<seg;k++){const n=(k+1)%seg;F.push({p:[o[k],o[n],i2[n],i2[k]],g:'wheel',k:'tire'})}F.push({p:o,g:'wheel',k:'rim'});for(let k=0;k<5;k++){const a=k/5*Math.PI*2,b=a+.5,rr=r*.82;F.push({p:[[wx,wy,.35],[wx+Math.cos(a)*rr,wy,.35+Math.sin(a)*rr],[wx+Math.cos(b)*rr,wy,.35+Math.sin(b)*rr]],g:'wheel',k:'spoke'})}}
+const box=(x0,x1,y0,y1,z0,z1,g,k)=>{const P=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];for(const q of[[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])F.push({p:q.map(i=>P[i]),g,k})};
+const cyl=(c,a,r,h,seg,g,k)=>{a=nrm(a);const t=Math.abs(a[2])<.9?[0,0,1]:[1,0,0],u=nrm(cross(a,t)),v=cross(a,u),A=[],B=[];for(let i=0;i<seg;i++){const q=i/seg*Math.PI*2,d=[u[0]*Math.cos(q)+v[0]*Math.sin(q),u[1]*Math.cos(q)+v[1]*Math.sin(q),u[2]*Math.cos(q)+v[2]*Math.sin(q)];A.push([c[0]+d[0]*r,c[1]+d[1]*r,c[2]+d[2]*r]);B.push([c[0]+d[0]*r+a[0]*h,c[1]+d[1]*r+a[1]*h,c[2]+d[2]*r+a[2]*h])}
+ for(let i=0;i<seg;i++){const n=(i+1)%seg;F.push({p:[A[i],A[n],B[n],B[i]],g,k})}F.push({p:B,g,k});};
+// roof rack, platform, sensor head
+box(-.6,.6,-.52,-.46,1.52,1.58,'rack','rack');box(-.6,.6,.46,.52,1.52,1.58,'rack','rack');box(-.56,-.5,-.52,.52,1.56,1.62,'rack','rack');box(.5,.56,-.52,.52,1.56,1.62,'rack','rack');
+box(-.62,.62,-.86,.86,1.7,1.74,'rack','plate');for(const x of[-.5,.5])for(const y of[-.5,.5])box(x-.03,x+.03,y-.03,y+.03,1.58,1.7,'rack','rack');
+box(-.32,.36,-.36,.36,1.74,2.26,'head','head');
+cyl([-.12,-.2,2.26],[0,0,1],.12,.3,16,'lidar','lidar');box(-.24,.0,-.3,-.08,2.22,2.26,'lidar','lidar');
+cyl([.2,.24,2.26],[0,0,1],.085,.07,14,'gps','gps');
+box(-.1,.12,-.6,-.4,1.74,1.88,'imu','imu');
+for(const[x,y,d]of[[.7,.7,[1,1,0]],[.7,-.7,[1,-1,0]],[-.7,.7,[-1,1,0]],[-.7,-.7,[-1,-1,0]],[.72,0,[1,0,0]]]){cyl([x,y,1.78],[0,0,1],.07,.1,12,'cameras','cam');const n=nrm(d);cyl([x,y,1.83],n,.045,.16,10,'cameras','cam')}
+// inside: operator tablet, rear control unit
+box(.78,.84,-.14,.14,1.04,1.22,'tablet','tablet');box(.7,.8,-.2,.2,.96,1.02,'tablet','tabstand');
+box(-1.85,-1.25,-.32,.32,.58,.92,'control','control');box(-1.75,-1.45,-.28,.28,.92,1.0,'control','control');
+/* ---------------- camera ---------------- */
+const HOME={yaw:-42,pitch:15,dist:6.3,t:[0,0,1.2]};
+let cam={yaw:HOME.yaw,pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()},goal=null,sel=null,xray=false,idle=0,tourT=null;
+function setup(){const y=cam.yaw*Math.PI/180,p=cam.pitch*Math.PI/180,pos=[cam.t[0]+cam.dist*Math.cos(p)*Math.cos(y),cam.t[1]+cam.dist*Math.cos(p)*Math.sin(y),cam.t[2]+cam.dist*Math.sin(p)],f=nrm(sub(cam.t,pos)),r=nrm(cross(f,[0,0,1])),u=cross(r,f);const wide=W>720;return{pos,f,r,u,F:wide?Math.min(W*.82,H*1.8):Math.min(W*1.15,H*1.2),cx:wide?W*.4:W/2,cy:wide?H*.54:H*.34}}
+let S;const proj=P=>{const d=sub(P,S.pos),zc=dot(d,S.f);if(zc<.3)return null;return[S.cx+dot(d,S.r)/zc*S.F,S.cy-dot(d,S.u)/zc*S.F,zc]};
+/* ---------------- drawing ---------------- */
+const rgba=(c,a)=>{const n=parseInt(c.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+const ACC=Object.fromEntries(ITEMS.map(i=>[i.id,i.c]));
+function draw(time){
+ g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);S=setup();
+ // ground: rings + grid + sweep
+ g.save();g.lineWidth=1;for(const r of[3,4.6,6.4]){g.strokeStyle=`rgba(120,200,255,${r===3?.28:.14})`;g.beginPath();for(let i=0;i<=72;i++){const a=i/72*Math.PI*2,q=proj([Math.cos(a)*r,Math.sin(a)*r,0]);if(!q)continue;i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])}g.stroke()}
+ g.strokeStyle='rgba(120,200,255,.09)';for(let k=-6;k<=6;k++){for(const[a,b]of[[[k,-6,0],[k,6,0]],[[-6,k,0],[6,k,0]]]){const p1=proj(a),p2=proj(b);if(!p1||!p2)continue;g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke()}}
+ const sw=time*.0011;g.strokeStyle='rgba(60,240,255,.5)';g.lineWidth=2;g.beginPath();for(let i=0;i<=22;i++){const a=sw-i*.03,q=proj([Math.cos(a)*4.6,Math.sin(a)*4.6,0]);if(!q)continue;i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])}g.stroke();g.restore();
+ // faces, painter's order
+ const L=[];for(const f of F){const pts=f.p.map(proj);if(pts.some(q=>!q))continue;let z=0;for(const q of pts)z+=q[2];L.push({f,pts,z:z/pts.length})}
+ L.sort((a,b)=>b.z-a.z);
+ const dimOthers=sel!==null;
+ for(const{f,pts}of L){const on=f.g===sel,acc=ACC[f.g],item=!!acc,hide=!xray&&!on&&(f.g==='tablet'||f.g==='control');if(hide)continue;
+  let fill,st,lw=1;
+  if(on){fill=rgba(acc,.22);st=rgba(acc,.98);lw=1.6}
+  else if(item){fill=rgba(acc,dimOthers?.07:.2);st=rgba(acc,dimOthers?.35:.9);lw=1.3}
+  else if(f.k==='glass'){fill=xray?'rgba(30,80,170,.10)':'rgba(30,80,170,.30)';st=xray?'rgba(130,190,255,.22)':'rgba(150,205,255,.42)'}
+  else if(f.k==='panel'){fill=xray?'rgba(110,190,255,.025)':dimOthers?'rgba(110,190,255,.05)':'rgba(110,190,255,.085)';st=xray?'rgba(120,200,255,.22)':dimOthers?'rgba(140,205,255,.3)':'rgba(150,215,255,.55)'}
+  else if(f.g==='wheel'){fill='rgba(4,14,34,.7)';st='rgba(150,190,230,.45)'}
+  else{fill=f.k==='plate'?'rgba(210,230,255,.1)':'rgba(215,232,255,.12)';st=dimOthers?'rgba(215,235,255,.4)':'rgba(225,240,255,.85)';lw=1.2}
+  g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle=st;g.lineWidth=lw;if(on){g.shadowColor=acc;g.shadowBlur=6}g.stroke();g.shadowBlur=0}
+ // hotspots
+ for(const it of ITEMS){const q=proj(it.at),el=it.el;if(!q){el.style.display='none';continue}el.style.display='';el.style.transform=`translate(${q[0]}px,${q[1]}px)`;el.classList.toggle('on',sel===it.id);el.classList.toggle('dim',sel!==null&&sel!==it.id)}
+}
+/* ---------------- UI ---------------- */
+const hsEl=$('hotspots'),panel=$('panel');
+ITEMS.forEach((it,i)=>{const b=document.createElement('button');b.className='hs';b.style.setProperty('--c',it.c);b.innerHTML=`<span class="dot">${i+1}</span><span class="nm">${it.n}</span>`;b.onclick=()=>select(it.id,true);b.onpointerdown=e=>e.stopPropagation();hsEl.appendChild(b);it.el=b;
+ const p=document.createElement('button');p.className='item';p.style.setProperty('--c',it.c);p.dataset.id=it.id;p.innerHTML=`<span class="n">${i+1}</span><span><b>${it.n}</b><p>${it.d}</p></span>`;p.onclick=()=>select(sel===it.id?null:it.id,true);panel.appendChild(p);it.pe=p});
+function select(id,user){if(user)stopTour();sel=id;idle=0;ITEMS.forEach(i=>i.pe.classList.toggle('on',i.id===id));if(id){const it=ITEMS.find(i=>i.id===id);goal={yaw:nearest(cam.yaw,it.cam.yaw),pitch:it.cam.pitch,dist:it.cam.dist,t:it.cam.t.slice()};if(it.cam.xray!==undefined&&!manualX){xray=it.cam.xray;$('xray').classList.toggle('primary',xray)}}else{goal={yaw:cam.yaw,pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()};if(!manualX){xray=false;$('xray').classList.remove('primary')}}}
+const nearest=(from,to)=>{let d=((to-from)%360+540)%360-180;return from+d};
+let manualX=false;$('xray').onclick=()=>{manualX=true;xray=!xray;$('xray').classList.toggle('primary',xray)};
+$('reset').onclick=()=>{stopTour();select(null);goal={yaw:nearest(cam.yaw,HOME.yaw),pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()}};
+function startTour(){let i=0;$('tour').textContent='❚❚ Tour';const step=()=>{select(ITEMS[i%ITEMS.length].id);i++};step();tourT=setInterval(step,4600)}
+function stopTour(){if(tourT){clearInterval(tourT);tourT=null;$('tour').textContent='▶ Tour'}}
+$('tour').onclick=()=>tourT?stopTour():startTour();
+/* ---------------- interaction ---------------- */
+let drag=null;const ptrs=new Map();let pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});goal=null;idle=0;cv.classList.add('drag');if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;if(ptrs.size===2){p.x=e.clientX;p.y=e.clientY;const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)cam.dist=Math.max(2.4,Math.min(12,cam.dist*pinch/d));pinch=d;return}
+ const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;cam.yaw-=dx*.35;cam.pitch=Math.max(-8,Math.min(80,cam.pitch+dy*.3));idle=0;stopTour()});
+const up=e=>{ptrs.delete(e.pointerId);pinch=0;if(!ptrs.size)cv.classList.remove('drag')};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();goal=null;cam.dist=Math.max(2.4,Math.min(12,cam.dist*Math.exp(e.deltaY*.001)));idle=0},{passive:false});
+cv.addEventListener('dblclick',()=>$('reset').click());
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){cam.yaw+=4;goal=null}if(e.key==='ArrowRight'){cam.yaw-=4;goal=null}if(e.key==='ArrowUp')cam.pitch=Math.min(80,cam.pitch+3);if(e.key==='ArrowDown')cam.pitch=Math.max(-8,cam.pitch-3);if(e.key==='Escape')select(null)});
+/* ---------------- loop ---------------- */
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;idle+=dt;
+ if(goal){const k=1-Math.pow(.0005,dt);cam.yaw+=(goal.yaw-cam.yaw)*k;cam.pitch+=(goal.pitch-cam.pitch)*k;cam.dist+=(goal.dist-cam.dist)*k;for(let i=0;i<3;i++)cam.t[i]+=(goal.t[i]-cam.t[i])*k;if(Math.abs(goal.yaw-cam.yaw)<.1&&Math.abs(goal.dist-cam.dist)<.01)goal=null}
+ else if(idle>2.5&&sel===null&&!tourT)cam.yaw+=dt*9;
+ draw(now);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+if(Q.get('item'))select(Q.get('item')==='cameras'?'cameras':Q.get('item'));
+if(Q.get('tour')==='1')startTour();
+</script></body></html>
