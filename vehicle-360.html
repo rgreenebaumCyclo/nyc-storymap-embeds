@@ -28,18 +28,27 @@ h1{font-size:clamp(22px,5.2vh,44px);line-height:1.05;letter-spacing:-.03em;margi
 .hs .nm{margin-top:-13px;padding:5px 11px;border-radius:99px;background:rgba(3,16,40,.92);border:1.5px solid var(--c);color:#fff;font:600 12.5px/1 "Inter",system-ui;white-space:nowrap;opacity:0;transform:translateX(-6px);transition:.2s;pointer-events:none}
 .hs:hover .nm,.hs.on .nm{opacity:1;transform:none}
 .hs.dim{opacity:.55}
-@media(max-width:720px){#panel{top:auto;bottom:56px;right:8px;left:8px;transform:none;width:auto;max-height:42%}#title{max-width:94%}#sub{display:none}#note{display:none}.item p{font-size:12px}}
+#pstage{position:absolute;inset:0;overflow:hidden;background:#fff;pointer-events:none;z-index:2}#pstage.on{pointer-events:auto}
+#pw{position:absolute;transform-origin:0 0;will-change:transform}#pw img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none;mix-blend-mode:multiply}
+#pw .hs{z-index:3}#pw .hs .dot{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 16px var(--c)}
+#scan{position:absolute;top:0;bottom:0;width:3px;background:#9ffff0;box-shadow:0 0 18px #27f0c0,0 0 70px rgba(39,240,192,.7);display:none;pointer-events:none;z-index:6}
+#seg{position:absolute;right:clamp(10px,1.8vw,30px);top:clamp(12px,3vh,34px);display:flex;padding:4px;border-radius:99px;background:rgba(6,24,52,.82);border:1px solid rgba(140,190,255,.25);pointer-events:auto;z-index:8}
+#seg button{border:0;background:transparent;color:#cfe0f5;font:600 13px/1 'Inter',system-ui;padding:9px 18px;border-radius:99px;cursor:pointer;transition:.2s}#seg button.on{background:#2f8cff;color:#fff}
+#ui{z-index:7}#hotspots{position:absolute;inset:0}
+body.photo #panel{background:rgba(6,24,52,.9)}body.photo h1{color:#0a2a52}body.photo #eyebrow{color:#0a8f78}body.photo #sub{color:#3d5a7a}body.photo #note{color:rgba(30,60,100,.6)}body.photo .btn{background:rgba(6,24,52,.84);color:#fff;border-color:rgba(6,24,52,.3)}
+@media(max-width:720px){#seg{top:auto;bottom:10px;right:auto;left:10px}#bar{left:auto}#panel{top:auto;bottom:56px;right:8px;left:8px;transform:none;width:auto;max-height:42%}#title{max-width:94%}#sub{display:none}#note{display:none}.item p{font-size:12px}}
 </style></head><body>
 <canvas id="c"></canvas>
+<div id="pstage"><div id="pw"><img src="vehicle/capture-vehicle.webp" alt="Cyclomedia capture vehicle"></div></div><div id="scan"></div>
 <div id="ui">
  <div id="title"><div id="eyebrow">CYCLOMEDIA  ·  CAPTURE SYSTEM</div><h1 id="h1">The capture vehicle</h1><p id="sub">Drag to look around. Select any equipment to see what it does.</p></div>
- <div id="hotspots"></div>
+ <div id="seg"><button data-v="photo" class="on">Photo</button><button data-v="3d">3D</button></div><div id="hotspots"></div>
  <div id="panel"></div>
  <div id="note">STYLIZED 3D MODEL · ILLUSTRATIVE</div>
  <div id="bar"><button class="btn" id="tour">▶ Tour</button><button class="btn" id="xray">X-ray</button><button class="btn" id="reset" title="Reset view">⤢</button></div>
 </div>
 <script>
-// Params: ?text=0 (hide title)  &item=lidar|gps|imu|cameras|tablet|control (open on one)  &tour=1 (start the guided tour)
+// Params: ?view=3d (open in 3D instead of the photo)  &text=0 (hide title)  &item=lidar|gps|imu|cameras|tablet|control (open on one)  &tour=1 (start the guided tour)
 const Q=new URLSearchParams(location.search),$=id=>document.getElementById(id);
 if(Q.get('text')==='0'){$('title').style.display='none'}
 const ITEMS=[
@@ -118,7 +127,7 @@ function draw(time){
 const hsEl=$('hotspots'),panel=$('panel');
 ITEMS.forEach((it,i)=>{const b=document.createElement('button');b.className='hs';b.style.setProperty('--c',it.c);b.innerHTML=`<span class="dot">${i+1}</span><span class="nm">${it.n}</span>`;b.onclick=()=>select(it.id,true);b.onpointerdown=e=>e.stopPropagation();hsEl.appendChild(b);it.el=b;
  const p=document.createElement('button');p.className='item';p.style.setProperty('--c',it.c);p.dataset.id=it.id;p.innerHTML=`<span class="n">${i+1}</span><span><b>${it.n}</b><p>${it.d}</p></span>`;p.onclick=()=>select(sel===it.id?null:it.id,true);panel.appendChild(p);it.pe=p});
-function select(id,user){if(user)stopTour();sel=id;idle=0;ITEMS.forEach(i=>i.pe.classList.toggle('on',i.id===id));if(id){const it=ITEMS.find(i=>i.id===id);goal={yaw:nearest(cam.yaw,it.cam.yaw),pitch:it.cam.pitch,dist:it.cam.dist,t:it.cam.t.slice()};if(it.cam.xray!==undefined&&!manualX){xray=it.cam.xray;$('xray').classList.toggle('primary',xray)}}else{goal={yaw:cam.yaw,pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()};if(!manualX){xray=false;$('xray').classList.remove('primary')}}}
+function select(id,user){if(user)stopTour();sel=id;idle=0;photoGoal(id);ITEMS.forEach(i=>i.pe.classList.toggle('on',i.id===id));if(id){const it=ITEMS.find(i=>i.id===id);goal={yaw:nearest(cam.yaw,it.cam.yaw),pitch:it.cam.pitch,dist:it.cam.dist,t:it.cam.t.slice()};if(it.cam.xray!==undefined&&!manualX){xray=it.cam.xray;$('xray').classList.toggle('primary',xray)}}else{goal={yaw:cam.yaw,pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()};if(!manualX){xray=false;$('xray').classList.remove('primary')}}}
 const nearest=(from,to)=>{let d=((to-from)%360+540)%360-180;return from+d};
 let manualX=false;$('xray').onclick=()=>{manualX=true;xray=!xray;$('xray').classList.toggle('primary',xray)};
 $('reset').onclick=()=>{stopTour();select(null);goal={yaw:nearest(cam.yaw,HOME.yaw),pitch:HOME.pitch,dist:HOME.dist,t:HOME.t.slice()}};
@@ -134,12 +143,31 @@ const up=e=>{ptrs.delete(e.pointerId);pinch=0;if(!ptrs.size)cv.classList.remove(
 cv.addEventListener('wheel',e=>{e.preventDefault();goal=null;cam.dist=Math.max(2.4,Math.min(12,cam.dist*Math.exp(e.deltaY*.001)));idle=0},{passive:false});
 cv.addEventListener('dblclick',()=>$('reset').click());
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){cam.yaw+=4;goal=null}if(e.key==='ArrowRight'){cam.yaw-=4;goal=null}if(e.key==='ArrowUp')cam.pitch=Math.min(80,cam.pitch+3);if(e.key==='ArrowDown')cam.pitch=Math.max(-8,cam.pitch-3);if(e.key==='Escape')select(null)});
+/* ---------------- real photo view + wipe ---------------- */
+const PHOTO={w:1317,h:1038,pts:{lidar:{x:962,y:74,z:2.4},gps:{x:836,y:112,z:2.4},imu:{x:1010,y:200,z:2.4},cameras:{x:905,y:165,z:2.3},tablet:{x:400,y:480,z:1.8},control:{x:1128,y:585,z:1.8}}};
+let view=Q.get('view')==='3d'?'3d':'photo',wipe=view==='3d'?1:0,wipeGoal=wipe;
+const ps=$('pstage'),pwr=$('pw'),scanEl=$('scan');
+const pz={z:1,tx:0,ty:0},pg={z:1,fx:PHOTO.w/2,fy:PHOTO.h/2};let pbox={l:0,t:0,w:1,h:1,ax:0,ay:0};
+ITEMS.forEach((it,i)=>{const p=PHOTO.pts[it.id],b=document.createElement('button');b.className='hs';b.style.setProperty('--c',it.c);b.style.left=(p.x/PHOTO.w*100)+'%';b.style.top=(p.y/PHOTO.h*100)+'%';b.style.transform='scale(var(--iz,1))';b.style.transformOrigin='0 0';b.innerHTML=`<span class="dot">${i+1}</span><span class="nm">${it.n}</span>`;b.onclick=e=>{e.stopPropagation();select(it.id,true)};pwr.appendChild(b);it.pel=b});
+function fitPhoto(){const wide=W>720,aw=wide?W*.76:W,ah=wide?H-90:H*.52,top=wide?60:70,s=Math.min(aw*.94/PHOTO.w,ah*.94/PHOTO.h),w=PHOTO.w*s,h=PHOTO.h*s,l=(aw-w)/2,t=top+(ah-h)/2;pbox={l,t,w,h,ax:aw/2,ay:top+ah/2};pwr.style.left=l+'px';pwr.style.top=t+'px';pwr.style.width=w+'px';pwr.style.height=h+'px';photoGoal(sel)}
+function photoGoal(id){const p=id&&PHOTO.pts[id];if(p){pg.z=p.z;pg.fx=p.x;pg.fy=p.y}else{pg.z=1;pg.fx=PHOTO.w/2;pg.fy=PHOTO.h/2}}
+function photoTick(dt){const k=1-Math.pow(.001,dt),s=pbox.w/PHOTO.w,tx=pbox.ax-pbox.l-pg.fx*s*pg.z,ty=pbox.ay-pbox.t-pg.fy*s*pg.z,ttx=pg.z===1?0:tx,tty=pg.z===1?0:ty;pz.z+=(pg.z-pz.z)*k;pz.tx+=(ttx-pz.tx)*k;pz.ty+=(tty-pz.ty)*k;pwr.style.transform=`translate(${pz.tx}px,${pz.ty}px) scale(${pz.z})`;pwr.style.setProperty('--iz',1/pz.z);
+ for(const it of ITEMS){it.pel.classList.toggle('on',sel===it.id);it.pel.classList.toggle('dim',sel!==null&&sel!==it.id)}}
+function setView(v,instant){view=v;wipeGoal=v==='3d'?1:0;if(instant)wipe=wipeGoal;$('seg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('xray').style.display=v==='3d'?'':'none';document.body.classList.toggle('photo',v==='photo');
+ $('sub').textContent=v==='photo'?'Select any equipment to zoom in, or switch to 3D to look all the way around.':'Drag to look around. Select any equipment to see what it does.';$('note').textContent=v==='photo'?'REAL VEHICLE PHOTO · MARKER POSITIONS ARE APPROXIMATE':'STYLIZED 3D MODEL · ILLUSTRATIVE';applyWipe()}
+function applyWipe(){const x=wipe*100;ps.style.clipPath=`inset(0 0 0 ${x}%)`;ps.style.visibility=wipe>=1?'hidden':'visible';ps.classList.toggle('on',view==='photo'&&wipe<=0);scanEl.style.display=(wipe>0&&wipe<1)?'block':'none';scanEl.style.left=`calc(${x}% - 1.5px)`;$('hotspots').style.display=wipe>.5?'':'none';pwr.style.visibility=wipe>.5?'hidden':'visible'}
+function wipeTick(dt){if(wipe!==wipeGoal){const d=Math.sign(wipeGoal-wipe)*dt*1.05;wipe=Math.abs(wipeGoal-wipe)<=Math.abs(d)?wipeGoal:wipe+d;applyWipe()}}
+$('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.v!==view){stopTour();setView(b.dataset.v)}});
+ps.addEventListener('click',()=>{if(sel)select(null,true)});
+addEventListener('resize',()=>fitPhoto());
+fitPhoto();setView(view,true);
+
 /* ---------------- loop ---------------- */
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;idle+=dt;
  if(goal){const k=1-Math.pow(.0005,dt);cam.yaw+=(goal.yaw-cam.yaw)*k;cam.pitch+=(goal.pitch-cam.pitch)*k;cam.dist+=(goal.dist-cam.dist)*k;for(let i=0;i<3;i++)cam.t[i]+=(goal.t[i]-cam.t[i])*k;if(Math.abs(goal.yaw-cam.yaw)<.1&&Math.abs(goal.dist-cam.dist)<.01)goal=null}
  else if(idle>2.5&&sel===null&&!tourT)cam.yaw+=dt*9;
- draw(now);requestAnimationFrame(frame)}
+ draw(now);photoTick(dt);wipeTick(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 if(Q.get('item'))select(Q.get('item')==='cameras'?'cameras':Q.get('item'));
 if(Q.get('tour')==='1')startTour();
