@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capture Vehicle</title>
+<link rel="stylesheet" href="base.css">
+<style>
+html,body{overflow:hidden;height:100%;background:#fff}
+#stage{position:absolute;inset:0;overflow:hidden;background:#fff;cursor:default}
+#pw{position:absolute;transform-origin:0 0;will-change:transform}
+#pw img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
+#ui{position:absolute;inset:0;pointer-events:none;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+#title{position:absolute;left:clamp(14px,2.6vw,44px);top:clamp(12px,3vh,34px);max-width:min(460px,60%)}
+#title{transition:opacity .35s}.zoomed #title,.zoomed #note{opacity:0}#note{transition:opacity .35s}
+#eyebrow{font-size:clamp(9px,1.3vh,12px);letter-spacing:.24em;font-weight:700;color:#0a8f78}
+h1{font-size:clamp(22px,5.2vh,44px);line-height:1.05;letter-spacing:-.03em;margin-top:6px;color:#0a2a52}
+#sub{margin-top:8px;font-size:clamp(11px,1.9vh,15px);line-height:1.45;color:#3d5a7a;max-width:30em}
+#note{position:absolute;left:clamp(14px,2.6vw,44px);bottom:clamp(10px,2.4vh,22px);font-size:clamp(9px,1.3vh,11.5px);letter-spacing:.08em;color:rgba(30,60,100,.55)}
+#panel{position:absolute;right:clamp(10px,1.8vw,30px);top:50%;transform:translateY(-50%);width:min(330px,42vw);max-height:calc(100% - 28px);overflow:auto;pointer-events:auto;padding:8px;border-radius:16px;background:rgba(6,24,52,.92);border:1px solid rgba(140,190,255,.22);box-shadow:0 12px 40px rgba(6,24,52,.25)}
+.item{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:#dbe8f7;transition:background .2s,border-color .2s;cursor:pointer}
+.item:hover{background:rgba(255,255,255,.06)}
+.item.on{background:rgba(255,255,255,.09);border-color:var(--c)}
+.item .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12px/1 "Inter",system-ui;color:#04122a;background:var(--c);box-shadow:0 0 14px var(--c)}
+.item b{display:block;font-size:14.5px;font-weight:600;letter-spacing:-.005em;color:#fff;line-height:1.25}
+.item p{display:none;margin-top:5px;font-size:12.5px;line-height:1.5;color:#b8cde4}
+.item.on p{display:block}
+#bar{position:absolute;right:clamp(10px,1.8vw,30px);bottom:clamp(10px,2.4vh,22px);display:flex;gap:8px;pointer-events:auto}
+#bar .btn{background:rgba(6,24,52,.88);color:#fff;border-color:rgba(6,24,52,.3)}
+.hs{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:8px;transform-origin:0 0;border:0;background:none;padding:0;cursor:pointer;z-index:3}
+.hs .dot{position:relative;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;display:grid;place-items:center;font:700 11.5px/1 "Inter",system-ui;color:#04122a;background:var(--c);box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 16px var(--c)}
+.hs .dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.8);opacity:1}100%{transform:scale(2.1);opacity:0}}
+.hs .nm{margin-top:-13px;padding:5px 11px;border-radius:99px;background:rgba(3,16,40,.92);border:1.5px solid var(--c);color:#fff;font:600 12.5px/1 "Inter",system-ui;white-space:nowrap;opacity:0;transform:translateX(-6px);transition:.2s;pointer-events:none}
+.hs:hover .nm,.hs.on .nm{opacity:1;transform:none}
+.hs.dim{opacity:.5}
+@media(max-width:720px){#panel{top:auto;bottom:56px;right:8px;left:8px;transform:none;width:auto;max-height:42%}#title{max-width:94%}#sub{display:none}#note{display:none}.item p{font-size:12px}}
+</style></head><body>
+<div id="stage"><div id="pw"><img src="vehicle/capture-vehicle.webp" alt="Cyclomedia capture vehicle"></div></div>
+<div id="ui">
+ <div id="title"><div id="eyebrow">CYCLOMEDIA  ·  CAPTURE SYSTEM</div><h1>The capture vehicle</h1><p id="sub">Select any equipment to zoom in and see what it does.</p></div>
+ <div id="panel"></div>
+ <div id="note">MARKER POSITIONS ARE APPROXIMATE</div>
+ <div id="bar"><button class="btn" id="tour">▶ Tour</button><button class="btn" id="reset" title="Reset view" aria-label="Reset view">⤢</button></div>
+</div>
+<script>
+// Params: ?item=lidar|gps|imu|cameras|tablet|control (open zoomed on one)  &tour=1 (start the guided tour)  &text=0 (hide title)
+const Q=new URLSearchParams(location.search),$=id=>document.getElementById(id);
+if(Q.get('text')==='0')$('title').style.display='none';
+const P={w:1317,h:1038};
+const ITEMS=[
+ {id:'lidar',n:'LiDAR scanner',c:'#ff7a2f',d:'Captures a dense 3D point cloud of the street, giving every image measurable depth.',x:962,y:74,z:2.4},
+ {id:'gps',n:'GPS antenna',c:'#f4c430',d:'Receives satellite signals so every image and point is placed in the right spot on the map.',x:836,y:112,z:2.4},
+ {id:'imu',n:'IMU',c:'#a78bfa',d:'An inertial measurement unit that tracks the vehicle’s motion and orientation between satellite fixes.',x:1010,y:200,z:2.4},
+ {id:'cameras',n:'5 cameras',c:'#13e0b4',d:'Five cameras sit inside the sensor head: one facing each direction around the vehicle and one pointing straight up. Together they capture the street-level imagery that Street Smart and the Data Insights are built from.',x:905,y:165,z:2.3},
+ {id:'tablet',n:'Operator tablet',c:'#2f8cff',d:'Lets the operator monitor and control the capture from inside the vehicle.',x:400,y:480,z:1.8},
+ {id:'control',n:'Camera control, time sync, positioning etc.',c:'#ff5d8f',d:'Controls the cameras and keeps images, LiDAR and positioning data perfectly time-synchronised.',x:1128,y:585,z:1.8}];
+const pw=$('pw'),panel=$('panel');let W=innerWidth,H=innerHeight,box={l:0,t:0,w:1,h:1,ax:0,ay:0},sel=null,tourT=null,idle=0;
+const cur={z:1,tx:0,ty:0},goal={z:1,fx:P.w/2,fy:P.h/2};
+ITEMS.forEach((it,i)=>{const b=document.createElement('button');b.className='hs';b.style.setProperty('--c',it.c);b.style.left=(it.x/P.w*100)+'%';b.style.top=(it.y/P.h*100)+'%';b.style.transform='scale(var(--iz,1))';b.innerHTML=`<span class="dot">${i+1}</span><span class="nm">${it.n}</span>`;b.onclick=e=>{e.stopPropagation();select(it.id,true)};pw.appendChild(b);it.el=b;
+ const p=document.createElement('button');p.className='item';p.style.setProperty('--c',it.c);p.innerHTML=`<span class="n">${i+1}</span><span><b>${it.n}</b><p>${it.d}</p></span>`;p.onclick=()=>select(sel===it.id?null:it.id,true);panel.appendChild(p);it.pe=p});
+function fit(){W=innerWidth;H=innerHeight;const wide=W>720,aw=wide?W*.7:W,ah=wide?H-90:H*.52,top=wide?60:70,s=Math.min(aw*.94/P.w,ah*.94/P.h),w=P.w*s,h=P.h*s,l=(aw-w)/2,t=top+(ah-h)/2;box={l,t,w,h,ax:aw/2,ay:top+ah/2};pw.style.left=l+'px';pw.style.top=t+'px';pw.style.width=w+'px';pw.style.height=h+'px'}
+function aim(id){const it=ITEMS.find(i=>i.id===id);if(it){goal.z=it.z;goal.fx=it.x;goal.fy=it.y}else{goal.z=1;goal.fx=P.w/2;goal.fy=P.h/2}}
+function select(id,user){if(user)stopTour();sel=id;aim(id);document.body.classList.toggle('zoomed',id!==null);ITEMS.forEach(i=>{i.pe.classList.toggle('on',i.id===id);i.el.classList.toggle('on',i.id===id);i.el.classList.toggle('dim',id!==null&&i.id!==id)})}
+function startTour(){let i=0;$('tour').textContent='❚❚ Tour';const step=()=>{select(ITEMS[i%ITEMS.length].id);i++};step();tourT=setInterval(step,4200)}
+function stopTour(){if(tourT){clearInterval(tourT);tourT=null;$('tour').textContent='▶ Tour'}}
+$('tour').onclick=()=>tourT?stopTour():startTour();
+$('reset').onclick=()=>{stopTour();select(null)};
+$('stage').addEventListener('click',()=>{if(sel)select(null,true)});
+addEventListener('keydown',e=>{if(e.key==='Escape')select(null,true)});
+addEventListener('resize',fit);fit();
+let last=performance.now();
+(function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const k=1-Math.pow(.001,dt),s=box.w/P.w,tx=goal.z===1?0:box.ax-box.l-goal.fx*s*goal.z,ty=goal.z===1?0:box.ay-box.t-goal.fy*s*goal.z;
+ cur.z+=(goal.z-cur.z)*k;cur.tx+=(tx-cur.tx)*k;cur.ty+=(ty-cur.ty)*k;pw.style.transform=`translate(${cur.tx}px,${cur.ty}px) scale(${cur.z})`;pw.style.setProperty('--iz',1/cur.z);requestAnimationFrame(frame)})(last);
+if(Q.get('item'))select(Q.get('item'));
+if(Q.get('tour')==='1')startTour();
+</script></body></html>
